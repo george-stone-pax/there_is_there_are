@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grammar Galaxy: The Creator</title>
+    
+    <script>
+        // --- ЗАЩИТА КОНТЕНТА С ИСКЛЮЧЕНИЕМ ДЛЯ LOCALHOST ---
+        (function() {
+            const allowedDomains = ['stepik.org', 'welcome.stepik.org', 'localhost', '127.0.0.1'];
+            const referrer = document.referrer;
+            const currentHost = window.location.hostname;
+            const protocol = window.location.protocol;
+
+            // Исключения: локальные файлы (file:), localhost, и пустой хост (для песочниц/редакторов)
+            const isLocal = protocol === 'file:' || currentHost === 'localhost' || currentHost === '127.0.0.1' || currentHost === '';
+            const isInsideStepik = allowedDomains.some(domain => referrer.includes(domain)) || allowedDomains.includes(currentHost);
+
+            if (!isInsideStepik && !isLocal) {
+                document.write(`
+                    <div style="background:#000; color:#fff; height:100vh; display:flex;
+                                flex-direction:column; align-items:center; justify-content:center;
+                                font-family:sans-serif; text-align:center; padding:20px;">
+                        <h1>⛔️ Доступ ограничен</h1>
+                        <p>Эта игра — часть платного курса. <br>
+                        Пожалуйста, вернитесь к обучению на Stepik.</p>
+                        <a href="https://stepik.org" style="color:#4ade80;">Перейти к курсу</a>
+                    </div>`);
+                window.stop();
+            }
+        })();
+    </script>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto:wght@300;400;700&display=swap');
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #050510;
+            color: white;
+            overflow: hidden;
+            touch-action: manipulation;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        h1, h2, .game-font {
+            font-family: 'Orbitron', sans-serif;
+        }
+
+        /* Анимации UI */
+        .fade-in { animation: fadeIn 0.5s ease-in forwards; }
+        .slide-up { animation: slideUp 0.5s ease-out forwards; }
+        .shake { animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #4f46e5;
+            margin-top: -6px;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            background: #374151;
+            border-radius: 2px;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        #spaceCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        .locked {
+            filter: grayscale(1);
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+        
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body>
+
+    <!-- АУДИО ФАЙЛЫ (ИЗ GITHUB PAGES) -->
+    <!-- ВСТАВЬТЕ ССЫЛКИ НА ВАШИ КАРТИНКИ (ЕСЛИ НУЖНЫ) И АУДИО ИЗ GITHUB PAGES СЮДА -->
+    <audio id="sound-correct" src="https://george-stone-pax.github.io/my-game-assets/rightanswer-95219.mp3"></audio>
+    <audio id="sound-wrong" src="https://george-stone-pax.github.io/my-game-assets/dodgeball.mp3"></audio>
+    <audio id="bg-music" src="https://george-stone-pax.github.io/my-game-assets/Aylex%20-%20Back%20To%20Life%20(freetouse.com).mp3" loop></audio>
+    <audio id="bg-music-hard" src="https://george-stone-pax.github.io/my-game-assets/Aylex%20-%20Adrenaline%20Drive%20(freetouse.com).mp3" loop></audio>
+
+    <!-- Фоновый Canvas -->
+    <canvas id="spaceCanvas"></canvas>
+
+    <!-- UI Контейнер -->
+    <div id="app" class="relative z-10 w-full max-w-4xl p-4 flex flex-col items-center justify-center h-full">
+        
+        <!-- Громкость и Полный экран -->
+        <div class="absolute top-4 right-4 flex items-center gap-2 z-50">
+            <button id="restore-ui-btn" onclick="restoreUI()" class="hidden glass-panel px-4 py-2 rounded-lg text-yellow-400 font-bold hover:bg-white/10 transition animate-pulse">
+                👁️ ВЕРНУТЬ МЕНЮ
+            </button>
+            <div id="volume-panel" class="flex items-center gap-3 glass-panel p-2 rounded-lg">
+                <span class="text-xs uppercase tracking-widest text-gray-400">Music</span>
+                <input type="range" id="volumeControl" min="0" max="1" step="0.01" value="0.3" class="w-24">
+                <button onclick="toggleFullscreen()" class="text-xl hover:scale-110 transition bg-indigo-600/50 rounded p-1" title="На весь экран">⛶</button>
+            </div>
+        </div>
+
+        <!-- ЭКРАН МЕНЮ -->
+        <div id="menu-screen" class="text-center w-full max-w-lg glass-panel p-8 rounded-2xl border-t-4 border-indigo-500 fade-in mx-auto transition-all duration-500">
+            <h1 class="text-4xl md:text-6xl font-bold mb-2 text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-purple-500 pb-2">GRAMMAR GALAXY</h1>
+            <p class="text-gray-300 mb-8 text-lg">Создай свою вселенную.</p>
+            
+            <div class="space-y-4">
+                <button onclick="showTheory()" class="w-full py-4 text-xl font-bold bg-cyan-600 hover:bg-cyan-500 rounded-xl transition transform hover:scale-105 shadow-lg shadow-cyan-500/50">
+                    📖 ТЕОРИЯ
+                </button>
+                
+                <button id="pre-start-btn" class="w-full py-4 text-xl font-bold bg-gray-700 rounded-xl cursor-not-allowed locked flex items-center justify-center gap-2">
+                    <span>🔒</span> СНАЧАЛА ТЕОРИЯ
+                </button>
+
+                <button id="start-game-btn" onclick="startLevel(1)" class="hidden w-full py-4 text-xl font-bold bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-400 hover:to-emerald-500 rounded-xl transition transform hover:scale-105 shadow-lg shadow-green-500/50">
+                    🚀 НАЧАТЬ ИГРУ
+                </button>
+            </div>
+        </div>
+
+        <!-- ЭКРАН ТЕОРИИ -->
+        <div id="theory-screen" class="hidden w-full max-w-3xl glass-panel p-8 rounded-2xl h-[80vh] overflow-y-auto fade-in scrollbar-hide mx-auto">
+            <h2 class="text-3xl font-bold text-cyan-400 mb-6 border-b border-gray-600 pb-2">Theory: There is / There are</h2>
+            
+            <div class="space-y-6 text-left text-lg leading-relaxed">
+                <div class="bg-indigo-900/50 p-4 rounded-lg border-l-4 border-indigo-400">
+                    <h3 class="font-bold text-xl mb-2">1. Базовое правило (Basic Rule)</h3>
+                    <p><strong>There is</strong> + один предмет (Singular)</p>
+                    <p class="text-green-300 text-sm">✅ There is a planet.</p>
+                    <p class="mt-2"><strong>There are</strong> + много предметов (Plural)</p>
+                    <p class="text-green-300 text-sm">✅ There are two stars.</p>
+                </div>
+
+                <div class="bg-pink-900/50 p-4 rounded-lg border-l-4 border-pink-400">
+                    <h3 class="font-bold text-xl mb-2">🔥 Внимание: Перечисления! (Hard Mode)</h3>
+                    <p class="mb-2">Если мы перечисляем несколько предметов, мы смотрим <strong>только на ПЕРВОЕ слово</strong> после "There...".</p>
+                    <div class="bg-black/30 p-3 rounded">
+                        <p class="text-yellow-300">✅ There <u>is</u> <strong>a book</strong> and two pens.</p>
+                        <p class="text-xs text-gray-400">(Первое слово "a book" - ед.ч., поэтому IS, даже если дальше идут ручки)</p>
+                        <div class="h-px bg-gray-600 my-2"></div>
+                        <p class="text-yellow-300">✅ There <u>are</u> <strong>two pens</strong> and a book.</p>
+                        <p class="text-xs text-gray-400">(Первое слово "two pens" - мн.ч., поэтому ARE)</p>
+                    </div>
+                </div>
+
+                <div class="bg-gray-800 p-4 rounded-lg">
+                    <h3 class="font-bold text-xl mb-2">Неисчисляемые (Uncountable)</h3>
+                    <p>Вода (water), воздух (air), время (time) — всегда <strong>There is</strong>.</p>
+                    <p class="text-green-300 text-sm">✅ There is some water.</p>
+                </div>
+            </div>
+
+            <button onclick="closeTheory()" class="mt-8 w-full py-3 bg-green-600 hover:bg-green-500 rounded-xl font-bold text-xl shadow-lg shadow-green-500/50 transition">
+                Я ИЗУЧИЛ! (ОТКРЫТЬ ИГРУ)
+            </button>
+        </div>
+
+        <!-- ЭКРАН ИГРЫ -->
+        <div id="game-screen" class="hidden w-full h-full flex flex-col justify-between py-10 fade-in pointer-events-none">
+            <!-- Верхняя панель -->
+            <div id="game-header" class="flex justify-between items-center glass-panel px-6 py-3 rounded-full mx-auto w-full max-w-2xl pointer-events-auto border-t-2 transition-colors duration-500">
+                <div class="flex flex-col">
+                    <span class="text-xs text-gray-400 uppercase">Вопрос</span>
+                    <span id="q-counter" class="font-mono text-xl text-cyan-400">1 / 20</span>
+                </div>
+                <div class="text-center flex items-center gap-3">
+                    <button onclick="showInstruction()" class="bg-white/10 hover:bg-white/20 text-white rounded-full w-8 h-8 flex items-center justify-center font-bold transition">?</button>
+                    <h2 id="mode-badge" class="game-font text-lg md:text-2xl tracking-widest text-white drop-shadow-[0_0_10px_rgba(255,255,255,0.8)]">MODE</h2>
+                </div>
+                <div class="flex flex-col text-right">
+                    <span class="text-xs text-gray-400 uppercase">Общий Счет</span>
+                    <span id="score-display" class="font-mono text-xl text-yellow-400">0</span>
+                </div>
+            </div>
+
+            <!-- Зона вопроса -->
+            <div class="flex-grow flex items-center justify-center pointer-events-auto mt-4">
+                <div id="question-card" class="glass-panel p-8 rounded-2xl w-full max-w-2xl text-center transform transition duration-300 hover:scale-[1.01]">
+                    <div id="question-text" class="text-2xl md:text-4xl font-medium mb-8 leading-relaxed">
+                        <!-- Вопрос здесь -->
+                    </div>
+                    
+                    <div id="options-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <!-- Кнопки здесь -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Индикатор прогресса -->
+            <div class="w-full max-w-md mx-auto pointer-events-auto mt-6">
+                <div class="text-center text-xs text-gray-500 mb-1">Создание Вселенной</div>
+                <div class="w-full bg-gray-800 rounded-full h-2 overflow-hidden">
+                    <div id="universe-progress" class="bg-gradient-to-r from-cyan-500 to-purple-600 h-2 w-0 transition-all duration-1000"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- МОДАЛЬНОЕ ОКНО ПРИ ОШИБКЕ -->
+        <div id="wrong-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md pointer-events-auto">
+            <div class="bg-gray-900 border-t-4 border-red-500 p-8 rounded-2xl max-w-lg text-center shadow-[0_0_30px_rgba(239,68,68,0.4)]">
+                <div class="text-6xl mb-4">❌</div>
+                <h3 class="text-3xl text-red-500 font-bold mb-4">ОШИБКА!</h3>
+                <p id="wrong-explanation" class="text-xl text-gray-200 mb-8 leading-relaxed"></p>
+                <button onclick="closeWrongModal()" class="w-full py-4 bg-red-600 hover:bg-red-500 text-white font-bold text-xl rounded-xl transition hover:scale-105 shadow-lg shadow-red-500/50">
+                    ПОНЯТНО, ИДЕМ ДАЛЬШЕ
+                </button>
+            </div>
+        </div>
+
+        <!-- МОДАЛЬНОЕ ОКНО ИНСТРУКЦИИ -->
+        <div id="instruction-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md pointer-events-auto">
+            <div class="bg-gray-900 border-t-4 border-cyan-500 p-8 rounded-2xl max-w-lg text-center shadow-[0_0_30px_rgba(6,182,212,0.4)]">
+                <div class="text-6xl mb-4">ℹ️</div>
+                <h3 class="text-3xl text-cyan-400 font-bold mb-4">Как играть?</h3>
+                <p id="instruction-text" class="text-xl text-gray-200 mb-8 leading-relaxed"></p>
+                <button onclick="closeInstruction()" class="w-full py-4 bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xl rounded-xl transition hover:scale-105 shadow-lg shadow-cyan-500/50">
+                    ЗАКРЫТЬ
+                </button>
+            </div>
+        </div>
+
+        <!-- МОДАЛЬНОЕ ОКНО СЕКРЕТНОГО СЛОВА -->
+        <div id="secret-word-modal" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-lg pointer-events-auto">
+            <div class="bg-yellow-900/50 border-4 border-yellow-500 p-10 rounded-3xl max-w-lg text-center shadow-[0_0_50px_rgba(234,179,8,0.6)] animate-pulse">
+                <div class="text-7xl mb-6">🏆</div>
+                <h3 class="text-2xl text-yellow-200 font-bold mb-2">ВАШЕ СЕКРЕТНОЕ СЛОВО:</h3>
+                <p class="text-5xl text-yellow-400 font-black mb-10 tracking-wider">Doctor - Доктор</p>
+                <button onclick="closeSecretWord()" class="py-3 px-8 bg-yellow-500 hover:bg-yellow-400 text-black font-bold text-xl rounded-xl transition shadow-lg shadow-yellow-500/50">
+                    ЗАБРАТЬ И ЗАКРЫТЬ
+                </button>
+            </div>
+        </div>
+
+        <!-- ПЕРЕХОД МЕЖДУ УРОВНЯМИ -->
+        <div id="level-transition" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-md pointer-events-auto">
+            <div class="text-center p-8">
+                <h2 class="text-5xl font-black text-pink-500 mb-4 animate-bounce">УРОВЕНЬ 1 ПРОЙДЕН!</h2>
+                <p class="text-2xl text-gray-300 mb-8">Готовьтесь... начинается HARD MODE (Ловушки)!</p>
+                <button onclick="startLevel(2)" class="py-4 px-10 bg-pink-600 hover:bg-pink-500 text-white font-bold text-2xl rounded-xl transition shadow-[0_0_20px_rgba(219,39,119,0.8)]">
+                    НАЧАТЬ УРОВЕНЬ 2 🔥
+                </button>
+            </div>
+        </div>
+
+        <!-- ЭКРАН РЕЗУЛЬТАТОВ -->
+        <div id="result-screen" class="hidden text-center glass-panel p-10 rounded-3xl max-w-lg w-full fade-in border border-indigo-500/30 mx-auto transition-all duration-500 z-40 relative pointer-events-auto">
+            <h2 class="text-4xl game-font mb-2 text-yellow-400">Mission Complete</h2>
+            <div class="text-6xl font-bold mb-4" id="final-grade-display">5</div>
+            
+            <p class="text-gray-300 text-lg mb-6">Вы набрали: <span id="final-score" class="font-mono text-white">0</span> из <span id="max-score" class="font-mono text-white">20</span></p>
+            
+            <div class="grid grid-cols-1 gap-3 mb-6">
+                <!-- КНОПКА СЕКРЕТНОГО СЛОВА (появится только если оценка 5) -->
+                <button id="secret-word-btn" onclick="showSecretWord()" class="hidden py-4 px-4 rounded-xl bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 text-black font-black text-xl shadow-[0_0_20px_rgba(250,204,21,0.6)] transition animate-pulse mb-2">
+                    🎁 ПОКАЗАТЬ СЕКРЕТНОЕ СЛОВО 🎁
+                </button>
+
+                <button onclick="minimizeResults()" class="py-3 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-yellow-300 font-bold border border-yellow-500/30 transition flex items-center justify-center gap-2">
+                    👁️ ПОСМОТРЕТЬ МОЮ ВСЕЛЕННУЮ
+                </button>
+
+                <button onclick="toggleCriteria()" class="py-2 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 text-sm transition text-gray-300">
+                    📊 Критерии оценки
+                </button>
+                <div id="criteria-box" class="hidden bg-gray-800 p-4 rounded-lg text-left text-sm space-y-2 border border-gray-600">
+                    <p class="flex justify-between"><span>«5» (Отлично)</span> <span class="text-green-400">100–85%</span></p>
+                    <p class="flex justify-between"><span>«4» (Хорошо)</span> <span class="text-blue-400">84–70%</span></p>
+                    <p class="flex justify-between"><span>«3» (Удовл.)</span> <span class="text-yellow-400">69–50%</span></p>
+                    <p class="flex justify-between"><span>«2» (Плохо)</span> <span class="text-red-400">&lt; 50%</span></p>
+                </div>
+            </div>
+
+            <button onclick="location.reload()" class="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl font-bold text-xl hover:shadow-[0_0_20px_rgba(99,102,241,0.6)] transition">
+                ИГРАТЬ СНОВА
+            </button>
+        </div>
+
+    </div>
+
+<script>
+    // --- БЛОКИРОВКА СКРОЛЛА СТРЕЛКАМИ ---
+    window.addEventListener('keydown', function(e) {
+        if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) {
+            e.preventDefault();
+        }
+    }, { passive: false });
+
+    // --- ПОЛНОЭКРАННЫЙ РЕЖИМ ---
+    function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(err => {
+                console.log(`Error attempting to enable fullscreen: ${err.message}`);
+            });
+        } else {
+            if (document.exitFullscreen) {
+                document.exitFullscreen();
+            }
+        }
+    }
+
+    // --- ВОПРОСЫ (УРОВЕНЬ 1: БАЗА) ---
+    // Добавлено объяснение для каждой ошибки!
+    const easyQuestions = [
+        { q: "______ a book on the table.", options: ["There is", "There are"], a: 0, expl: "A book (одна книга) - это единственное число. Поэтому используем There is." },
+        { q: "______ two cats in the garden.", options: ["There is", "There are"], a: 1, expl: "Two cats (две кошки) - это множественное число. Используем There are." },
+        { q: "______ some milk in the fridge.", options: ["There is", "There are"], a: 0, expl: "Milk (молоко) - неисчисляемое существительное. С ними всегда используется There is." },
+        { q: "______ five apples in the basket.", options: ["There is", "There are"], a: 1, expl: "Five apples (пять яблок) - множественное число, значит There are." },
+        { q: "______ any students here?", options: ["Is there", "Are there"], a: 1, expl: "Students (студенты) - множественное число. В вопросе Are ставится перед there." },
+        { q: "______ a spider in the bathroom!", options: ["There is", "There are"], a: 0, expl: "A spider (один паук) - единственное число. Используем There is." },
+        { q: "______ not any water left.", options: ["There is", "There are"], a: 0, expl: "Water (вода) - неисчисляемое. Значит There is." },
+        { q: "______ many stars in the sky.", options: ["There is", "There are"], a: 1, expl: "Many stars (много звезд) - множественное число. There are." },
+        { q: "______ ten planets in this system.", options: ["There is", "There are"], a: 1, expl: "Ten planets (десять планет) - множественное число. There are." },
+        { q: "______ a message for you.", options: ["There is", "There are"], a: 0, expl: "A message (одно сообщение) - единственное число. There is." }
+    ];
+
+    // --- ВОПРОСЫ (УРОВЕНЬ 2: С ПОДВОХОМ + ЗАКРЕПЛЕНИЕ) ---
+    const trickQuestions = [
+        { q: "______ a pen and two pencils.", options: ["There is", "There are"], a: 0, expl: "Правило ПЕРВОГО слова! Первым идет 'a pen' (одна ручка). Смотрим только на него - There is." },
+        { q: "______ two pencils and a pen.", options: ["There is", "There are"], a: 1, expl: "Правило ПЕРВОГО слова! Первым идет 'two pencils' (мн.ч.). Поэтому - There are." }, 
+        { q: "______ a table and four chairs.", options: ["There is", "There are"], a: 0, expl: "Смотрим на первое слово: 'a table' (один стол). Значит - There is." },
+        { q: "______ four chairs and a table.", options: ["There is", "There are"], a: 1, expl: "Первое слово после пропуска: 'four chairs' (четыре стула, мн.ч.). Значит - There are." },
+        { q: "______ some bread and three apples.", options: ["There is", "There are"], a: 0, expl: "'Bread' (хлеб) - неисчисляемое, оно стоит первым. Поэтому There is." },
+        { q: "______ a boy and two girls.", options: ["There is", "There are"], a: 0, expl: "Первым идет 'a boy' (один мальчик). Поэтому используем There is." },
+        { q: "______ lots of money in the bag.", options: ["There is", "There are"], a: 0, expl: "'Money' (деньги) в английском - неисчисляемое существительное (ед.ч.). Поэтому There is." },
+        { q: "______ three cars and a bus.", options: ["There is", "There are"], a: 1, expl: "Первым стоит 'three cars' (мн.ч.). Правильный ответ - There are." },
+        { q: "______ an apple and an orange.", options: ["There is", "There are"], a: 0, expl: "Первое слово 'an apple' (одно яблоко). Используем There is." },
+        { q: "______ time to play?", options: ["Is there", "Are there"], a: 0, expl: "'Time' (время) - неисчисляемое. В вопросе используем Is there." }
+    ];
+
+    // --- АУДИО ---
+    const sounds = {
+        correct: document.getElementById('sound-correct'),
+        wrong: document.getElementById('sound-wrong'),
+        bgEasy: document.getElementById('bg-music'),
+        bgHard: document.getElementById('bg-music-hard')
+    };
+    
+    let currentBgMusic = sounds.bgEasy;
+
+    // --- СОСТОЯНИЕ ИГРЫ ---
+    let gameState = {
+        theoryRead: false,
+        score: 0,
+        totalQuestions: 20, // 10 легких + 10 сложных
+        currentQuestionIndex: 0,
+        currentQuestions: [],
+        canAnswer: false,
+        level: 1, // 1 - Easy, 2 - Hard
+        globalQuestionCounter: 0
+    };
+
+    // --- UI ГРОМКОСТЬ ---
+    const volumeSlider = document.getElementById('volumeControl');
+    volumeSlider.addEventListener('input', (e) => {
+        const vol = e.target.value;
+        sounds.bgEasy.volume = vol * 0.4;
+        sounds.bgHard.volume = vol * 0.4;
+        sounds.correct.volume = vol;
+        sounds.wrong.volume = vol;
+    });
+    // Установка начальной громкости
+    sounds.bgEasy.volume = 0.15;
+    sounds.bgHard.volume = 0.15;
+    sounds.correct.volume = 0.3;
+    sounds.wrong.volume = 0.3;
+
+    function showTheory() {
+        document.getElementById('menu-screen').classList.add('hidden');
+        document.getElementById('theory-screen').classList.remove('hidden');
+        if (currentBgMusic.paused) currentBgMusic.play().catch(e=>{});
+    }
+
+    function closeTheory() {
+        document.getElementById('theory-screen').classList.add('hidden');
+        document.getElementById('menu-screen').classList.remove('hidden');
+        
+        gameState.theoryRead = true;
+        document.getElementById('pre-start-btn').classList.add('hidden');
+        document.getElementById('start-game-btn').classList.remove('hidden');
+    }
+
+    function showInstruction() {
+        const textObj = document.getElementById('instruction-text');
+        if (gameState.level === 1) {
+            textObj.innerHTML = "Вам необходимо правильно выбрать форму глагола <b>to be (is или are)</b>.<br><br>Смотрите на существительное после пропуска. Если оно одно или неисчисляемое — выбирайте <b>There is</b>. Если их много — <b>There are</b>.";
+        } else {
+            textObj.innerHTML = "<b>Внимание! Правило первого слова!</b><br><br>Если перечисляется несколько разных предметов, смотрите <b>ТОЛЬКО на первое слово</b> после пропуска. Если оно в единственном числе - There is. Во множественном - There are.";
+        }
+        document.getElementById('instruction-modal').classList.remove('hidden');
+    }
+
+    function closeInstruction() {
+        document.getElementById('instruction-modal').classList.add('hidden');
+    }
+
+    function startLevel(levelNum) {
+        if (!gameState.theoryRead) return;
+        gameState.level = levelNum;
+
+        const header = document.getElementById('game-header');
+        const badge = document.getElementById('mode-badge');
+
+        if (levelNum === 1) {
+            // Настройки Уровня 1
+            gameState.currentQuestions = [...easyQuestions].sort(() => Math.random() - 0.5).slice(0, 10);
+            gameState.currentQuestionIndex = 0;
+            gameState.globalQuestionCounter = 0;
+            gameState.score = 0;
+            
+            currentBgMusic.pause();
+            currentBgMusic = sounds.bgEasy;
+            currentBgMusic.play().catch(e=>{});
+
+            header.className = "flex justify-between items-center glass-panel px-6 py-3 rounded-full mx-auto w-full max-w-2xl pointer-events-auto border-t-4 border-teal-500 transition-colors duration-500";
+            badge.textContent = "УРОВЕНЬ 1: БАЗА";
+            badge.className = "game-font text-xl tracking-widest text-teal-300";
+            
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+            univObjects = []; // Очистка фона
+            
+        } else if (levelNum === 2) {
+            // Настройки Уровня 2
+            document.getElementById('level-transition').classList.add('hidden');
+            gameState.currentQuestions = [...trickQuestions].sort(() => Math.random() - 0.5).slice(0, 10);
+            gameState.currentQuestionIndex = 0; // Сброс индекса внутри пула вопросов
+            
+            currentBgMusic.pause();
+            currentBgMusic = sounds.bgHard;
+            currentBgMusic.play().catch(e=>{});
+
+            header.className = "flex justify-between items-center glass-panel px-6 py-3 rounded-full mx-auto w-full max-w-2xl pointer-events-auto border-t-4 border-pink-600 transition-colors duration-500";
+            badge.textContent = "УРОВЕНЬ 2: HARD";
+            badge.className = "game-font text-xl tracking-widest text-pink-300";
+        }
+
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        const qData = gameState.currentQuestions[gameState.currentQuestionIndex];
+        const qCounter = document.getElementById('q-counter');
+        const qText = document.getElementById('question-text');
+        const optContainer = document.getElementById('options-container');
+
+        gameState.globalQuestionCounter++;
+        qCounter.textContent = `${gameState.globalQuestionCounter} / ${gameState.totalQuestions}`;
+        qText.innerHTML = qData.q.replace('______', '<span class="text-yellow-400 border-b-2 border-dashed border-yellow-400">???</span>');
+        optContainer.innerHTML = '';
+        
+        qData.options.forEach((opt, idx) => {
+            const btn = document.createElement('button');
+            
+            let hoverClass = gameState.level === 1 ? 'hover:bg-teal-600/50 hover:border-teal-400' : 'hover:bg-pink-600/50 hover:border-pink-400';
+            
+            btn.className = `py-4 px-6 bg-white/10 ${hoverClass} border border-white/20 rounded-xl text-xl font-bold transition duration-200 hover:scale-105 active:scale-95`;
+            btn.textContent = opt;
+            btn.onclick = () => checkAnswer(idx, btn, qData);
+            optContainer.appendChild(btn);
+        });
+        
+        gameState.canAnswer = true;
+    }
+
+    function checkAnswer(selectedIndex, btnElement, qData) {
+        if (!gameState.canAnswer) return;
+        gameState.canAnswer = false;
+
+        const isCorrect = selectedIndex === qData.a;
+
+        if (isCorrect) {
+            sounds.correct.currentTime = 0;
+            sounds.correct.play();
+            btnElement.classList.remove('bg-white/10');
+            btnElement.classList.add('bg-green-500', 'border-green-400', 'shadow-[0_0_15px_rgba(74,222,128,0.5)]');
+            
+            gameState.score++;
+            document.getElementById('score-display').textContent = gameState.score;
+            
+            spawnCosmicObject();
+            createExplosion(window.innerWidth / 2, window.innerHeight / 2, 'gold');
+            warpSpeed = 30; // Эффект ускорения звезд
+            
+            updateProgressAndNext();
+
+        } else {
+            sounds.wrong.currentTime = 0;
+            sounds.wrong.play();
+            btnElement.classList.remove('bg-white/10');
+            btnElement.classList.add('bg-red-500', 'border-red-400');
+            document.getElementById('question-card').classList.add('shake');
+            setTimeout(() => document.getElementById('question-card').classList.remove('shake'), 500);
+            
+            warpSpeed = 0;
+            
+            // Показ объяснения
+            setTimeout(() => {
+                document.getElementById('wrong-explanation').textContent = qData.expl;
+                document.getElementById('wrong-modal').classList.remove('hidden');
+            }, 600); // Небольшая задержка перед показом модалки
+        }
+    }
+
+    function closeWrongModal() {
+        document.getElementById('wrong-modal').classList.add('hidden');
+        updateProgressAndNext(); // Продолжаем игру после закрытия
+    }
+
+    function updateProgressAndNext() {
+        const progressPct = (gameState.globalQuestionCounter / gameState.totalQuestions) * 100;
+        document.getElementById('universe-progress').style.width = `${progressPct}%`;
+
+        setTimeout(() => {
+            gameState.currentQuestionIndex++;
+            if (gameState.currentQuestionIndex < gameState.currentQuestions.length) {
+                // Следующий вопрос текущего уровня
+                loadQuestion();
+            } else {
+                // Уровень закончен
+                if (gameState.level === 1) {
+                    // Переход ко второму уровню
+                    gameState.globalQuestionCounter--; // корректировка, т.к. при старте loadQuestion добавит +1
+                    document.getElementById('level-transition').classList.remove('hidden');
+                } else {
+                    // Конец игры
+                    endGame();
+                }
+            }
+        }, 800);
+    }
+
+    function endGame() {
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('result-screen').classList.remove('hidden');
+        
+        const score = gameState.score;
+        const percentage = Math.round((score / gameState.totalQuestions) * 100);
+        
+        document.getElementById('final-score').textContent = score;
+
+        let grade = 2;
+        let colorClass = "text-red-500";
+        if (percentage >= 85) { grade = 5; colorClass = "text-green-400"; }
+        else if (percentage >= 70) { grade = 4; colorClass = "text-blue-400"; }
+        else if (percentage >= 50) { grade = 3; colorClass = "text-yellow-400"; }
+
+        const gradeDisplay = document.getElementById('final-grade-display');
+        gradeDisplay.textContent = grade;
+        gradeDisplay.className = `text-8xl font-bold mb-4 ${colorClass} drop-shadow-lg`;
+        
+        // Показ кнопки секретного слова ТОЛЬКО если оценка 5
+        if (grade === 5) {
+            document.getElementById('secret-word-btn').classList.remove('hidden');
+            
+            // Салют
+            for(let i=0; i<15; i++) {
+                setTimeout(() => {
+                    createExplosion(Math.random() * window.innerWidth, Math.random() * window.innerHeight, 'random');
+                }, i * 200);
+            }
+        }
+    }
+
+    function showSecretWord() {
+        document.getElementById('secret-word-modal').classList.remove('hidden');
+    }
+
+    function closeSecretWord() {
+        document.getElementById('secret-word-modal').classList.add('hidden');
+    }
+
+    // --- ФУНКЦИИ ПРОСМОТРА ВСЕЛЕННОЙ ---
+    function minimizeResults() {
+        document.getElementById('result-screen').classList.add('hidden');
+        document.getElementById('restore-ui-btn').classList.remove('hidden');
+        document.getElementById('volume-panel').classList.add('hidden');
+        
+        // Делаем контейнер прозрачным для кликов, кроме кнопки возврата
+        document.getElementById('app').style.pointerEvents = 'none';
+        document.getElementById('restore-ui-btn').style.pointerEvents = 'auto';
+        
+        // Включаем интерактивность для Canvas
+        canvas.style.pointerEvents = 'auto';
+        canvas.style.zIndex = '5';
+    }
+
+    function restoreUI() {
+        document.getElementById('result-screen').classList.remove('hidden');
+        document.getElementById('restore-ui-btn').classList.add('hidden');
+        document.getElementById('volume-panel').classList.remove('hidden');
+        
+        // Возвращаем кликабельность UI
+        document.getElementById('app').style.pointerEvents = 'auto';
+        
+        // Отключаем интерактивность для Canvas
+        canvas.style.pointerEvents = 'none';
+        canvas.style.zIndex = '-1';
+    }
+
+    function toggleCriteria() {
+        document.getElementById('criteria-box').classList.toggle('hidden');
+    }
+
+    // --- CANVAS VISUALS (КОСМОС) ---
+    const canvas = document.getElementById('spaceCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    let width, height;
+    let particles = [];
+    let univObjects = [];
+    let shootingStars = [];
+    let warpSpeed = 0; 
+
+    function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // --- ФИЗИКА И ПЕРЕТАСКИВАНИЕ (DRAG & DROP) ---
+    let draggedObj = null;
+    let lastMousePos = {x: 0, y: 0};
+    let currentMousePos = {x: 0, y: 0};
+
+    function getMousePos(e) {
+        if (e.touches && e.touches.length > 0) {
+            return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+        return { x: e.clientX, y: e.clientY };
+    }
+
+    function onPointerDown(e) {
+        if (canvas.style.pointerEvents === 'none') return;
+        const pos = getMousePos(e);
+        lastMousePos = { ...pos };
+        currentMousePos = { ...pos };
+
+        for (let i = univObjects.length - 1; i >= 0; i--) {
+            const obj = univObjects[i];
+            const dist = Math.hypot(pos.x - obj.x, pos.y - obj.y);
+            // Радиус захвата немного больше самого объекта для удобства
+            if (dist < obj.radius * 2.5) { 
+                draggedObj = obj;
+                draggedObj.isDragging = true;
+                draggedObj.vx = 0;
+                draggedObj.vy = 0;
+                
+                // Перемещаем объект в конец массива, чтобы он рисовался поверх других
+                univObjects.splice(i, 1);
+                univObjects.push(draggedObj);
+                break;
+            }
+        }
+    }
+
+    function onPointerMove(e) {
+        if (!draggedObj) return;
+        const pos = getMousePos(e);
+        
+        lastMousePos = { ...currentMousePos };
+        currentMousePos = { ...pos };
+        
+        draggedObj.x = pos.x;
+        draggedObj.y = pos.y;
+    }
+
+    function onPointerUp(e) {
+        if (draggedObj) {
+            draggedObj.isDragging = false;
+            // Придаем ускорение (бросок)
+            draggedObj.vx = (currentMousePos.x - lastMousePos.x) * 0.8;
+            draggedObj.vy = (currentMousePos.y - lastMousePos.y) * 0.8;
+            draggedObj = null;
+        }
+    }
+
+    canvas.addEventListener('mousedown', onPointerDown);
+    canvas.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    canvas.addEventListener('touchstart', (e) => { 
+        if(canvas.style.pointerEvents !== 'none') e.preventDefault(); 
+        onPointerDown(e); 
+    }, {passive: false});
+    canvas.addEventListener('touchmove', (e) => { 
+        if(draggedObj) e.preventDefault(); 
+        onPointerMove(e); 
+    }, {passive: false});
+    window.addEventListener('touchend', onPointerUp);
+
+    class Star {
+        constructor() {
+            this.reset();
+            this.y = Math.random() * height; 
+        }
+        reset() {
+            this.x = Math.random() * width;
+            this.y = -10;
+            this.layer = Math.floor(Math.random() * 3) + 1; 
+            this.size = Math.random() * this.layer; 
+            this.baseSpeed = this.layer * 0.5 + 0.2;
+            this.brightness = Math.random();
+        }
+        update() {
+            let speed = this.baseSpeed + (warpSpeed * this.layer * 0.2);
+            this.y += speed;
+            if (this.y > height) this.reset();
+        }
+        draw() {
+            ctx.fillStyle = `rgba(255, 255, 255, ${this.brightness})`;
+            if (warpSpeed > 5) {
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x, this.y - (this.size * 5) - (warpSpeed * 0.5));
+                ctx.strokeStyle = `rgba(255,255,255, ${0.1 * this.layer})`;
+                ctx.lineWidth = this.size;
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+
+    class ShootingStar {
+        constructor() {
+            this.x = Math.random() * width;
+            this.y = -50;
+            this.vx = (Math.random() - 0.5) * 10;
+            this.vy = 15 + Math.random() * 10;
+            this.len = 100 + Math.random() * 80;
+            this.life = 1.0;
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life -= 0.02;
+        }
+        draw() {
+            if (this.life <= 0) return;
+            const grad = ctx.createLinearGradient(this.x, this.y, this.x - this.vx*2, this.y - this.vy*2);
+            grad.addColorStop(0, 'rgba(255,255,255,1)');
+            grad.addColorStop(1, 'rgba(255,255,255,0)');
+            
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(this.x, this.y);
+            ctx.lineTo(this.x - this.vx * 3, this.y - this.vy * 3);
+            ctx.stroke();
+        }
+    }
+
+    const OBJ_TYPES = ['planet-ring', 'planet-crater', 'galaxy', 'star-glow', 'gas-giant'];
+
+    class CosmicObject {
+        constructor() {
+            this.x = Math.random() * (width - 100) + 50;
+            this.y = Math.random() * (height - 100) + 50;
+            this.targetRadius = Math.random() * 30 + 15;
+            this.radius = 0;
+            this.hue = Math.random() * 360;
+            this.type = OBJ_TYPES[Math.floor(Math.random() * OBJ_TYPES.length)];
+            this.angle = Math.random() * Math.PI * 2; 
+            this.floatOffset = Math.random() * 100;
+            
+            // Физика
+            this.vx = (Math.random() - 0.5);
+            this.vy = (Math.random() - 0.5);
+            this.isDragging = false;
+        }
+        update() {
+            if (this.radius < this.targetRadius) this.radius += 0.5;
+            this.angle += 0.002;
+            
+            if (!this.isDragging) {
+                this.x += this.vx;
+                this.y += this.vy;
+                
+                // Легкое парение только если объект почти остановился
+                if (Math.abs(this.vx) < 0.5 && Math.abs(this.vy) < 0.5) {
+                    this.y += Math.sin((Date.now() / 1000) + this.floatOffset) * 0.2;
+                }
+                
+                // Трение (постепенная остановка в вакууме)
+                this.vx *= 0.98;
+                this.vy *= 0.98;
+                
+                // Отскок от краев экрана
+                const bounds = this.radius * 1.5;
+                if (this.x < bounds) { this.x = bounds; this.vx *= -0.8; }
+                if (this.x > width - bounds) { this.x = width - bounds; this.vx *= -0.8; }
+                if (this.y < bounds) { this.y = bounds; this.vy *= -0.8; }
+                if (this.y > height - bounds) { this.y = height - bounds; this.vy *= -0.8; }
+            }
+        }
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            
+            if (this.type === 'galaxy') {
+                ctx.rotate(this.angle);
+                const gradient = ctx.createRadialGradient(0, 0, 5, 0, 0, this.radius * 2);
+                gradient.addColorStop(0, 'white');
+                gradient.addColorStop(0.5, `hsl(${this.hue}, 80%, 60%)`);
+                gradient.addColorStop(1, 'transparent');
+                
+                ctx.fillStyle = gradient;
+                for(let i=0; i<4; i++) {
+                    ctx.rotate(Math.PI/2);
+                    ctx.beginPath();
+                    ctx.ellipse(this.radius/2, 0, this.radius, this.radius/3, 0, 0, Math.PI*2);
+                    ctx.fill();
+                }
+
+            } else if (this.type === 'planet-ring') {
+                ctx.fillStyle = `hsl(${this.hue}, 60%, 50%)`;
+                ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI*2); ctx.fill();
+                ctx.rotate(Math.PI/4);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, this.radius*1.8, this.radius*0.4, 0, 0, Math.PI*2);
+                ctx.strokeStyle = `hsl(${this.hue}, 80%, 80%)`;
+                ctx.lineWidth = 4;
+                ctx.stroke();
+
+            } else if (this.type === 'planet-crater') {
+                ctx.fillStyle = '#aaa';
+                ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#888';
+                ctx.beginPath(); ctx.arc(-this.radius*0.3, -this.radius*0.3, this.radius*0.2, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(this.radius*0.4, this.radius*0.1, this.radius*0.15, 0, Math.PI*2); ctx.fill();
+
+            } else if (this.type === 'gas-giant') {
+                const grad = ctx.createLinearGradient(-this.radius, -this.radius, this.radius, this.radius);
+                grad.addColorStop(0, `hsl(${this.hue}, 70%, 40%)`);
+                grad.addColorStop(0.5, `hsl(${this.hue+20}, 70%, 60%)`);
+                grad.addColorStop(1, `hsl(${this.hue}, 70%, 30%)`);
+                ctx.fillStyle = grad;
+                ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = 'rgba(0,0,0,0.1)';
+                ctx.fillRect(-this.radius, -this.radius*0.2, this.radius*2, this.radius*0.4);
+
+            } else {
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = 'white';
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(0, 0, this.radius*0.5, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+            ctx.restore();
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x;
+            this.y = y;
+            const angle = Math.random() * Math.PI * 2;
+            const speed = Math.random() * 5 + 2;
+            this.vx = Math.cos(angle) * speed;
+            this.vy = Math.sin(angle) * speed;
+            this.life = 1;
+            this.decay = Math.random() * 0.02 + 0.01;
+            this.color = color === 'random' ? `hsl(${Math.random()*360}, 100%, 50%)` : color;
+        }
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life -= this.decay;
+            this.vy += 0.05;
+        }
+        draw() {
+            ctx.globalAlpha = this.life;
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    const stars = Array(150).fill().map(() => new Star());
+    let explosionParticles = [];
+
+    function spawnCosmicObject() {
+        univObjects.push(new CosmicObject());
+    }
+
+    function createExplosion(x, y, color) {
+        for (let i = 0; i < 30; i++) {
+            explosionParticles.push(new Particle(x, y, color));
+        }
+    }
+
+    function animate() {
+        if (warpSpeed > 0) warpSpeed *= 0.96;
+        if (warpSpeed < 0.1) warpSpeed = 0;
+
+        ctx.fillStyle = `rgba(5, 5, 16, ${warpSpeed > 10 ? 0.1 : 0.3})`;
+        ctx.fillRect(0, 0, width, height);
+
+        stars.forEach(star => {
+            star.update();
+            star.draw();
+        });
+
+        if (Math.random() < 0.005) {
+            shootingStars.push(new ShootingStar());
+        }
+
+        for (let i = shootingStars.length - 1; i >= 0; i--) {
+            const ss = shootingStars[i];
+            ss.update();
+            ss.draw();
+            if (ss.life <= 0 || ss.y > height) shootingStars.splice(i, 1);
+        }
+
+        univObjects.forEach(obj => {
+            obj.update();
+            obj.draw();
+        });
+
+        for (let i = explosionParticles.length - 1; i >= 0; i--) {
+            const p = explosionParticles[i];
+            p.update();
+            p.draw();
+            if (p.life <= 0) explosionParticles.splice(i, 1);
+        }
+
+        requestAnimationFrame(animate);
+    }
+
+    animate();
+
+</script>
+</body>
+</html>
