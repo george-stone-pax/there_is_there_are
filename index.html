@@ -4,32 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Grammar Galaxy: The Creator</title>
-    
-    <script>
-        // --- ЗАЩИТА КОНТЕНТА С ИСКЛЮЧЕНИЕМ ДЛЯ LOCALHOST ---
-        (function() {
-            const allowedDomains = ['stepik.org', 'welcome.stepik.org', 'localhost', '127.0.0.1'];
-            const referrer = document.referrer;
-            const currentHost = window.location.hostname;
-            const protocol = window.location.protocol;
-
-            // Исключения: локальные файлы (file:), localhost, и пустой хост (для песочниц/редакторов)
-            const isLocal = protocol === 'file:' || currentHost === 'localhost' || currentHost === '127.0.0.1' || currentHost === '';
-            const isInsideStepik = allowedDomains.some(domain => referrer.includes(domain)) || allowedDomains.includes(currentHost);
-
-            if (!isInsideStepik && !isLocal) {
-                document.write(`
-                    <div style="background:#000; color:#fff; height:100vh; display:flex;
-                                flex-direction:column; align-items:center; justify-content:center;
-                                font-family:sans-serif; text-align:center; padding:20px;">
-                        <h1>⛔️ Доступ ограничен</h1>
-                        <p>Эта игра — часть платного курса. <br>
-                        Пожалуйста, вернитесь к обучению на Stepik.</p>
-                        <a href="https://stepik.org" style="color:#4ade80;">Перейти к курсу</a>
-                    </div>`);
-                window.stop();
-            }
-        })();
+   
     </script>
 
     <script src="https://cdn.tailwindcss.com"></script>
@@ -981,4 +956,5 @@
 
 </script>
 </body>
+
 </html>
